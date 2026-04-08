@@ -1,0 +1,1 @@
+This project is a Django based backend that expose endpoints to storage an imagen in a specific folder, classificating by a vision-model. In this case i use a MinIO database for

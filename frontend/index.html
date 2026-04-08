@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Image Classifier - Upload</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f0f2f5;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+      padding: 2.5rem 2rem;
+      width: 100%;
+      max-width: 440px;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 700;
+      margin-bottom: 0.3rem;
+      color: #1a1a1a;
+    }
+
+    p.subtitle {
+      font-size: 0.9rem;
+      color: #666;
+      margin-bottom: 1.8rem;
+    }
+
+    .drop-zone {
+      border: 2px dashed #cbd5e1;
+      border-radius: 10px;
+      padding: 2.5rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: #f8fafc;
+      position: relative;
+    }
+
+    .drop-zone:hover,
+    .drop-zone.dragover {
+      border-color: #6366f1;
+      background: #eef2ff;
+    }
+
+    .drop-zone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .drop-zone .icon {
+      font-size: 2.5rem;
+      display: block;
+      margin-bottom: 0.5rem;
+    }
+
+    .drop-zone span {
+      font-size: 0.92rem;
+      color: #555;
+    }
+
+    .drop-zone span b {
+      color: #6366f1;
+    }
+
+    .preview-wrap {
+      margin-top: 1.2rem;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .preview-wrap img {
+      max-width: 100%;
+      max-height: 220px;
+      border-radius: 8px;
+      object-fit: contain;
+      border: 1px solid #e2e8f0;
+    }
+
+    .preview-wrap .file-name {
+      font-size: 0.82rem;
+      color: #666;
+    }
+
+    button[type="submit"] {
+      margin-top: 1.4rem;
+      width: 100%;
+      padding: 0.75rem;
+      background: #6366f1;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s, opacity 0.2s;
+    }
+
+    button[type="submit"]:hover:not(:disabled) {
+      background: #4f46e5;
+    }
+
+    button[type="submit"]:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .status {
+      margin-top: 1rem;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      display: none;
+    }
+
+    .status.success {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+    }
+
+    .status.error {
+      background: #fef2f2;
+      color: #991b1b;
+      border: 1px solid #fecaca;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 16px;
+      height: 16px;
+      border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 6px;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Subir Imagen</h1>
+    <p class="subtitle">Sube una imagen para clasificarla</p>
+
+    <form id="uploadForm">
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="fileInput" accept="image/*" />
+        <span class="icon">🖼️</span>
+        <span>Arrastra una imagen aquí o <b>haz clic para seleccionar</b></span>
+      </div>
+
+      <div class="preview-wrap" id="previewWrap">
+        <img id="previewImg" src="" alt="Vista previa" />
+        <span class="file-name" id="fileName"></span>
+      </div>
+
+      <button type="submit" id="submitBtn" disabled>Subir imagen</button>
+    </form>
+
+    <div class="status" id="status"></div>
+  </div>
+
+  <script>
+    const API_URL = 'http://localhost:8000/api/images/';
+
+    const fileInput = document.getElementById('fileInput');
+    const dropZone  = document.getElementById('dropZone');
+    const previewWrap = document.getElementById('previewWrap');
+    const previewImg  = document.getElementById('previewImg');
+    const fileName    = document.getElementById('fileName');
+    const submitBtn   = document.getElementById('submitBtn');
+    const status      = document.getElementById('status');
+    const form        = document.getElementById('uploadForm');
+
+    // Drag & drop visual feedback
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      const file = e.dataTransfer.files[0];
+      if (file) setFile(file);
+    });
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files[0]) setFile(fileInput.files[0]);
+    });
+
+    function setFile(file) {
+      if (!file.type.startsWith('image/')) {
+        showStatus('Solo se permiten archivos de imagen.', 'error');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        previewImg.src = e.target.result;
+        previewWrap.style.display = 'flex';
+      };
+      reader.readAsDataURL(file);
+      fileName.textContent = file.name;
+      submitBtn.disabled = false;
+      hideStatus();
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const file = fileInput.files[0] || null;
+      if (!file) return;
+
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="spinner"></span>Subiendo...';
+      hideStatus();
+
+      try {
+        const formData = new FormData();
+        formData.append('content', file);
+
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (res.ok) {
+          showStatus('Imagen subida correctamente.', 'success');
+          resetForm();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          const msg = JSON.stringify(data);
+          showStatus(`Error del servidor: ${msg}`, 'error');
+        }
+      } catch (err) {
+        showStatus(`No se pudo conectar con el servidor: ${err.message}`, 'error');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Subir imagen';
+      }
+    });
+
+    function showStatus(msg, type) {
+      status.textContent = msg;
+      status.className = `status ${type}`;
+      status.style.display = 'block';
+    }
+
+    function hideStatus() {
+      status.style.display = 'none';
+    }
+
+    function resetForm() {
+      fileInput.value = '';
+      previewWrap.style.display = 'none';
+      previewImg.src = '';
+      fileName.textContent = '';
+      submitBtn.disabled = true;
+    }
+  </script>
+</body>
+</html>
